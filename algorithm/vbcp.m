@@ -14,7 +14,7 @@ for i=1:a.rounds
     [s.MD,s.SigmaD,s.GD]=update_factor_D(U{4},s);
     s=update_lambda(s,a);
     s=update_gamma(U{1},s);
-    s.deleted=[];
+    s.deleted=zeros(1,0);
     if a.prune && i>=a.start
         s=prune_components(s,a);
     end
