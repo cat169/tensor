@@ -1,10 +1,7 @@
 ﻿function r = paired(c,m)
 % 同一种子只生成一次观测和六列初值，三组分别保存完整轨迹。
-r.seed=c.seed+m-1;
-rng(r.seed,'twister');
-[r.Y,r.truth]=observe(c);
+r=paired_inputs(c,m);
 a=c.alg;
-r.initial=arrayfun(@(n) cnormal(n,c.Rmax),a.n,'UniformOutput',false);
 r.same=true;
 for g=1:3
     F=r.initial;

@@ -1,4 +1,4 @@
-﻿function q = score(s,t)
+﻿function [q,pathError] = score(s,t)
 % 用真值离线计算线性 NMSE、保留秩及同一排列下四维平均误差。
 M={s.MA,s.MB,s.MC,s.MD};
 X=s.MA*kr(s.MD,s.MC,s.MB).';
@@ -17,5 +17,6 @@ for i=1:4
 end
 col=hungarian(prod(xi,3));
 idx=sub2ind([n n],(1:L)',col(1:L));
-q.err=mean(1-xi(idx+(0:3)*n^2).^2,1);
+pathError=1-xi(idx+(0:3)*n^2).^2;
+q.err=mean(pathError,1);
 end
