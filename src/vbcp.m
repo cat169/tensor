@@ -1,4 +1,4 @@
-function [M_A, M_B, M_C, M_D, history] = vbcp(Y, cfg)
+function [M_A, M_B, M_C, M_D, history, snapshots] = vbcp(Y, cfg, initial)
 % 对物理尺度的 UE × BS × 配置 × 子载波观测执行变分贝叶斯 CP 分解。
 % 输出为归一化尺度的四个后验均值。重构原信道时仅乘一次 history.scale。
 
@@ -14,10 +14,15 @@ Y_D = reshape(permute(Y, [4 1 2 3]), K, []);
 
 %% 2. 随机均值与单位协方差，按 A、B、C、D 顺序取样
 R = cfg.initial_rank;
-M_A = complex_normal(NU, R);
-M_B = complex_normal(NB, R);
-M_C = complex_normal(G, R);
-M_D = complex_normal(K, R);
+% 实验可显式传入按 A、B、C、D 排列的配对初值。
+if nargin == 3
+    [M_A, M_B, M_C, M_D] = initial{:};
+else
+    M_A = complex_normal(NU, R);
+    M_B = complex_normal(NB, R);
+    M_C = complex_normal(G, R);
+    M_D = complex_normal(K, R);
+end
 
 G_A = M_A' * M_A + NU * eye(R);
 G_B = M_B' * M_B + NB * eye(R);
@@ -38,6 +43,10 @@ history.deleted_ids = cell(cfg.max_iter, 1);
 
 %% 3. 顺序更新，后续因子直接使用本轮已更新的均值和二阶矩
 % 行变量按普通转置排列。Sigma 用 .'，均值的 Gram 矩阵用 '。
+% 第六输出仅供实验离线评分，按轮保存剪枝后的因子。
+if nargout > 5
+    snapshots = cell(cfg.max_iter, 4);
+end
 for iter = 1:cfg.max_iter
     %% 3.1 用户端因子 A（式 120–123）
     Z_A = khatri_rao(M_D, M_C, M_B);
@@ -117,6 +126,9 @@ for iter = 1:cfg.max_iter
     Lambda = diag(lambda);
 
     %% 3.8 按初始列号保存活跃精度，被删列从当轮起记 NaN
+    if nargout > 5
+        snapshots(iter, :) = {M_A, M_B, M_C, M_D};
+    end
     history.rank(iter) = R;
     history.shared_precision(iter, column_ids) = lambda.';
     history.noise_precision(iter) = gamma / history.scale^2;

@@ -1,4 +1,4 @@
-function [M_A, B, M_C, M_D, history] = vbcp_known_B(Y, cfg)
+function [M_A, B, M_C, M_D, history, snapshots] = vbcp_known_B(Y, cfg)
 % 输入 Y 为不含 LoS 的物理尺度观测，cfg 提供已知几何及推断参数。
 % 输出 A、C、D 的归一化后验均值和保留的已知 B 列。
 % history.column_ids 对应原始 RIS 编号。推导见 docs/vbcp-known-B.md。
@@ -43,6 +43,10 @@ history.deleted_ids = cell(cfg.max_iter, 1);
 
 %% 3. 顺序更新，后续因子直接使用本轮已更新的均值和二阶矩
 % 行变量按普通转置排列。Sigma 用 .'，均值的 Gram 矩阵用 '。
+% 第六输出仅供实验离线评分，按轮保存剪枝后的因子。
+if nargout > 5
+    snapshots = cell(cfg.max_iter, 4);
+end
 for iter = 1:cfg.max_iter
     %% 3.1 用户端因子 A
     Z_A = khatri_rao(M_D, M_C, B);
@@ -113,6 +117,9 @@ for iter = 1:cfg.max_iter
     Lambda = diag(lambda);
 
     %% 3.7 按初始列号保存活跃精度，被删列从当轮起记 NaN
+    if nargout > 5
+        snapshots(iter, :) = {M_A, B, M_C, M_D};
+    end
     history.rank(iter) = R;
     history.shared_precision(iter, column_ids) = lambda.';
     history.noise_precision(iter) = gamma / history.scale^2;

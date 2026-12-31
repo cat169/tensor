@@ -1,4 +1,4 @@
-function results_dir = main(num_trials)
+function [results_dir, snapshots, core_seconds, initial_rng] = main(num_trials, cfg)
 % main() 使用 config.m 的试验次数，main(1) 只运行一组。
 % 每次运行独立建目录，逐样本保存输入、真值和归一化尺度的最终因子。
 
@@ -8,8 +8,11 @@ original_path = path;
 restore_path = onCleanup(@() path(original_path));
 addpath(fullfile(root, 'src'));
 
-cfg = config();
-if nargin == 1
+% 实验可传入独立配置，默认入口仍使用 config.m。
+if nargin < 2
+    cfg = config();
+end
+if nargin >= 1
     cfg.num_trials = num_trials;
 end
 
@@ -24,7 +27,14 @@ for trial = 1:cfg.num_trials
     rng(seed, 'twister');
 
     [Y, Omega, truth] = generate_signal(cfg);
-    [M_A, B, M_C, M_D, history] = vbcp_known_B(Y, cfg);
+    if nargout > 1
+        initial_rng = rng;
+        timer = tic;
+        [M_A, B, M_C, M_D, history, snapshots] = vbcp_known_B(Y, cfg);
+        core_seconds = toc(timer);
+    else
+        [M_A, B, M_C, M_D, history] = vbcp_known_B(Y, cfg);
+    end
 
     ris_detected = false(1, cfg.L);
     ris_detected(history.column_ids) = true;
