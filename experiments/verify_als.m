@@ -20,6 +20,7 @@ for orthogonal = [false true]
         term = A(:, l) .* B(:, l).' .* reshape(C(:, l), 1, 1, []) .* reshape(D(:, l), 1, 1, 1, []);
         Y = Y + term;
     end
+    reference = {A, B, C, D};
     for noise = [0 1]
         X = Y + noise * reshape(draw(numel(Y), 1), size(Y));
         [~, ~, ~, info] = init_known_B_ls(X, B);
@@ -34,6 +35,13 @@ for orthogonal = [false true]
             if noise == 0
                 assert(norm(XB - B * Ti, 'fro') < 1e-10 * norm(XB, 'fro'))
                 assert(fj(t) < 1e-10)
+                for f = [1 3 4]
+                    for M = {I{t, f}, J{t, f}}
+                        U = reference{f} ./ vecnorm(reference{f});
+                        V = M{1} ./ vecnorm(M{1});
+                        assert(max(abs(1 - abs(sum(conj(U) .* V, 1)))) < 1e-10)
+                    end
+                end
             end
             if orthogonal
                 assert(norm(Ti - Tj, 'fro') < 1e-10 * norm(Ti, 'fro'))

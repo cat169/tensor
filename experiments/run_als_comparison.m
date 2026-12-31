@@ -43,6 +43,10 @@ for snr = -10:10:30
         seconds(3) = toc(timer) + init_seconds;
         sets = {sa, sb, sc, sd};
 
+        % 计时结束后仅在本地保留快照，用于离线复核秩和收缩。
+        file = sprintf('snr%d_trial%02d.mat', snr, trial);
+        save(fullfile(out, file), 'sets', 'ha', 'hd', 'cfg', 'Y', 'truth', 'info', 'seed', 'seconds');
+
         %% 离线恢复物理尺度并保存逐轮曲线
         H = reshape(truth.channel, cfg.NU, []);
         for group = 1:4
