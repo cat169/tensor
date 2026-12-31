@@ -24,16 +24,19 @@ for trial = 1:cfg.num_trials
     rng(seed, 'twister');
 
     [Y, Omega, truth] = generate_signal(cfg);
-    [M_A, M_B, M_C, M_D, history] = vbcp(Y, cfg);
+    [M_A, B, M_C, M_D, history] = vbcp_known_B(Y, cfg);
+
+    ris_detected = false(1, cfg.L);
+    ris_detected(history.column_ids) = true;
 
     % 原尺度信道的第一模式展开。真值只在此处用于离线评价。
-    channel_estimate = history.scale * (M_A * khatri_rao(M_D, M_C, M_B).');
+    channel_estimate = history.scale * (M_A * khatri_rao(M_D, M_C, B).');
     residual = truth.channel(:) - channel_estimate(:);
     nmse = norm(residual)^2 / norm(truth.channel(:))^2;
 
     filename = sprintf('trial_%03d.mat', trial);
     save(fullfile(results_dir, filename), 'seed', 'Y', 'Omega', 'truth', ...
-        'M_A', 'M_B', 'M_C', 'M_D', 'history', 'nmse');
+        'M_A', 'B', 'M_C', 'M_D', 'history', 'ris_detected', 'nmse');
 
     fprintf('试验 %d/%d，最终秩 %d，NMSE %.3f dB\n', ...
         trial, cfg.num_trials, history.rank(end), 10 * log10(nmse));
