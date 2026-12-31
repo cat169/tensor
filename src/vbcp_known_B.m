@@ -1,5 +1,6 @@
-function [M_A, B, M_C, M_D, history, snapshots] = vbcp_known_B(Y, cfg)
+function [M_A, B, M_C, M_D, history, snapshots, info] = vbcp_known_B(Y, cfg, initial)
 % 输入 Y 为不含 LoS 的物理尺度观测，cfg 提供已知几何及推断参数。
+% 可选初始化函数接收归一化 Y 和 B，返回三个指定均值及诊断信息。
 % 输出 A、C、D 的归一化后验均值和保留的已知 B 列。
 % history.column_ids 对应原始 RIS 编号。推导见 docs/vbcp-known-B.md。
 
@@ -21,9 +22,14 @@ G_B = B' * B;
 R = size(B, 2);
 
 % 只有 A、C、D 具有随机均值和单位初始行协方差。
-M_A = complex_normal(NU, R);
-M_C = complex_normal(G, R);
-M_D = complex_normal(K, R);
+if nargin == 2
+    info = struct();
+    M_A = complex_normal(NU, R);
+    M_C = complex_normal(G, R);
+    M_D = complex_normal(K, R);
+else
+    [M_A, M_C, M_D, info] = initial(Y, B);
+end
 
 G_A = M_A' * M_A + NU * eye(R);
 G_C = M_C' * M_C + G * eye(R);
