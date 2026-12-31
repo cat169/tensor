@@ -33,13 +33,15 @@ cfg.pathloss_exp = 2.5;
 
 %% 变分推断
 cfg.initial_rank = 6;               % 候选列数，独立于路径存在状态
-cfg.max_iter = 2000;
+cfg.max_iter = 100;
+cfg.energy_threshold = 1e-6;       % 末轮相对重构功率门限，暂定 -60 dB
 cfg.prior_shape = 1e-6;             % 共享精度 Gamma 先验的形状与速率
 cfg.prior_rate = 1e-6;
 cfg.initial_shared_rate = 1e-6;     % 两个后验速率的初值
 cfg.initial_noise_rate = 1e-6;
 
-cfg.prune_enable = true;
+%% 仅供历史算法使用，正式算法不读取剪枝设置
+cfg.prune_enable = false;
 cfg.prune_start = 5;
 cfg.prune_threshold = 1000;         % 相对于最小共享精度的倍数
 cfg.prune_patience = 3;             % 连续超限轮数

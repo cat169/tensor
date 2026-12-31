@@ -18,10 +18,13 @@ end
 
 run_id = char(datetime('now', 'Format', 'yyyyMMdd_HHmmss_SSS'));
 results_dir = fullfile(root, 'results', run_id);
+assert(~isfolder(results_dir))
 mkdir(results_dir);
 save(fullfile(results_dir, 'config.mat'), 'cfg');
 
-%% 逐次生成观测并分解
+%% 正式入口仅处理无 LoS 的 RIS 观测
+assert(cfg.path_status(1) == 0)
+fit = rmfield(cfg, {'ue_position','path_status','snr_db'});
 for trial = 1:cfg.num_trials
     seed = cfg.random_seed + trial - 1;
     rng(seed, 'twister');
@@ -30,25 +33,30 @@ for trial = 1:cfg.num_trials
     if nargout > 1
         initial_rng = rng;
         timer = tic;
-        [M_A, B, M_C, M_D, history, snapshots] = vbcp_known_B(Y, cfg);
+        [M_A, B, M_C, M_D, history, snapshots] = vbcp_proposed(Y, fit);
         core_seconds = toc(timer);
     else
-        [M_A, B, M_C, M_D, history] = vbcp_known_B(Y, cfg);
+        [M_A, B, M_C, M_D, history] = vbcp_proposed(Y, fit);
     end
 
-    ris_detected = false(1, cfg.L);
-    ris_detected(history.column_ids) = true;
+    ris_detected = history.active;
+    active_ids = history.active_ids;
+    estimated_rank = history.estimated_rank;
 
-    % 原尺度信道的第一模式展开。真值只在此处用于离线评价。
-    channel_estimate = history.scale * (M_A * khatri_rao(M_D, M_C, B).');
+    % 末轮仅用检出路径恢复物理信道。无检出时重构为零。
+    channel_estimate = zeros(cfg.NU, cfg.NB * cfg.G * cfg.K);
+    if ~isempty(active_ids)
+        Z = khatri_rao(M_D(:, active_ids), M_C(:, active_ids), B(:, active_ids));
+        channel_estimate = history.scale * (M_A(:, active_ids) * Z.');
+    end
     residual = truth.channel(:) - channel_estimate(:);
     nmse = norm(residual)^2 / norm(truth.channel(:))^2;
 
     filename = sprintf('trial_%03d.mat', trial);
     save(fullfile(results_dir, filename), 'seed', 'Y', 'Omega', 'truth', ...
-        'M_A', 'B', 'M_C', 'M_D', 'history', 'ris_detected', 'nmse');
+        'M_A', 'B', 'M_C', 'M_D', 'history', 'ris_detected', 'active_ids', 'estimated_rank', 'nmse');
 
     fprintf('试验 %d/%d，最终秩 %d，NMSE %.3f dB\n', ...
-        trial, cfg.num_trials, history.rank(end), 10 * log10(nmse));
+        trial, cfg.num_trials, estimated_rank, 10 * log10(nmse));
 end
 end
