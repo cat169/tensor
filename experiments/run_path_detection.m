@@ -1,4 +1,4 @@
-function out = run_path_detection()
+﻿function out = run_path_detection()
 % 从项目根目录运行五场景配对实验，返回本批次目录。每个场景保存一次进度。
 addpath('src')
 previous = rng;
@@ -47,6 +47,9 @@ for scenario = 1:size(scenarios, 1)
                         [~, ~, ~, ~, h, S] = vbcp_known_B(Y, fit, @init_known_B_ls);
                 end
                 seconds = toc(timer);
+                % 计时外保存各轮因子，便于离线核查列身份与收敛。
+                file = sprintf('S%d_%d_%d_%s.mat', scenario, snr_db, trial, group);
+                save(fullfile(out, file), 'Y', 'truth', 'h', 'S', 'key', 'seconds')
                 [m, p, c] = evaluate_path_detection(S(end, :), h.column_ids, h.scale, B, truth, group);
                 m.seconds = seconds;
                 m.actual_snr_db = truth.snr_db;
@@ -102,9 +105,11 @@ for t = 1:fit.max_iter
 end
 assert(isequal(reshape(find(~any(deleted, 1)), 1, []), h.column_ids))
 assert(isequal(sum(~isnan(h.shared_precision), 2), h.rank))
-T = table(iteration(:), column_id(:), h.shared_precision(:), deleted(:), ...
+assert(isequal(isnan(h.shared_precision), cumsum(deleted, 1) > 0))
+relative = h.shared_precision ./ min(h.shared_precision, [], 2);
+T = table(iteration(:), column_id(:), h.shared_precision(:), relative(:), deleted(:), ...
     h.rank(iteration(:)), h.noise_precision(iteration(:)), ...
-    'VariableNames', {'iteration','column_id','precision','deleted','retained_rank','noise_precision'});
+    'VariableNames', {'iteration','column_id','precision','relative','deleted','retained_rank','noise_precision'});
 end
 
 function write_summary(T, out)
