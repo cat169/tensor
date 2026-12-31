@@ -12,6 +12,7 @@ r = load(fullfile(out, 'trial_001.mat'));
 disp(r.active_ids)
 addpath('experiments')
 results = verify_proposed();
+verify_path_boundaries();
 ~~~
 
 [入口](../main.m) 保存全部归一化因子、观测、配置权重、离线真值、判决与判决后 NMSE。直接调用 [正式算法](../src/vbcp_proposed.m) 时，前四个输出依次为 $M_A,B,M_C,M_D$，第五个为 history。需要逐轮诊断时再请求第六个输出 snapshots 和第七个输出 info。后者包括 LS 解混结果、初值和分段计时。
@@ -202,7 +203,7 @@ $$
 
 外积的尺度重分配不改变 $E_l$。恢复物理能量要乘 $s^2$，归一化时该因子抵消。[判决函数](../src/detect_paths.m) 对非零列用双输出 log2 将四个范数分为尾数与二进制指数。逐列相乘尾数、相加指数，统一减去最大的指数和后用 pow2 恢复缩放幅度，再除以最大幅度并平方。公共缩放在比值中抵消，避免极小范数直接连乘下溢及自然对数往返造成的门限误判。任一零因子使该分量能量为零。所有分量能量均为零时令所有 $\eta_l=0$ 并返回空集合。这里假设原始观测 RMS 非零。
 
-history.active 为长度 L 的逻辑行向量，history.active_ids 为有效物理编号，history.estimated_rank 为其个数。history.column_ids 始终为 1 到 L，不能用它统计检出数。history.relative_energy 保存判决前全部相对能量。后续只需要按 active_ids 索引完整因子与对应反射配置。
+history.active 为长度 L 的逻辑行向量，history.active_ids 为有效物理编号，history.estimated_rank 为其个数。history.column_ids 始终为 1 到 L，不能用它统计检出数。history.relative_energy 保存判决前全部相对能量。后续按 active_ids 索引完整因子与对应反射配置。离线评价时注意真值数组是否含 LoS 首位或仅保留有效列，详见 [MUSIC 参数提取与索引约定](music-parameter-estimation.md)。
 
 默认 $\epsilon=10^{-6}$ 表示相对最强分量功率低 60 dB 的暂定容差。此前固定几何的 [消融记录](ard-no-pruning-results.md) 每格只有五次试验。当前门限未验证极弱路径或全遮挡纯噪声条件。只要存在一个非零分量就必有最大比值 1，因而该规则单独使用不能可靠拒绝纯噪声。判决输出也不代表后验存在概率。
 
