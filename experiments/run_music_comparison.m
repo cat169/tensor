@@ -6,6 +6,7 @@ old = rng;
 restore = onCleanup(@() rng(old));
 base = fullfile('results', 'ard_20270101_005205_550');
 load(fullfile(base, 'settings.mat'), 'T', 'scenarios')
+source = load(fullfile(base, 'settings.mat'), 'base');
 assert(height(T) == 125)
 cfg = config();
 fit = rmfield(cfg, {'path_status','ue_position','snr_db'});
@@ -19,12 +20,14 @@ peaks = cell(height(T) * cfg.L, 1);
 seconds = zeros(height(T), 1);
 for j = 1:height(T)
     file = sprintf('trial_%03d.mat', j);
-    x = load(fullfile(base, file), 'S', 'Y', 'Omega');
+    x = load(fullfile(base, file), 'S', 'Y', 'Omega', 'file');
     cfg.path_status = [0 scenarios(T.scenario(j), :)];
     cfg.snr_db = T.snr_db(j);
     rng(T.seed(j), 'twister')
     [Y, Omega, truth] = generate_signal(cfg);
     assert(isequal(Y, x.Y) && isequal(Omega, x.Omega))
+    original = load(fullfile(source.base, x.file), 'truth');
+    assert(isequal(truth, original.truth))
     [A, B, C, D] = x.S{end, :};
     [active, ids] = detect_paths(A, B, C, D, cfg.energy_threshold);
     timer = tic;

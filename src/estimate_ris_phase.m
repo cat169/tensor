@@ -1,10 +1,12 @@
-function [phase, info] = estimate_ris_phase(y, Omega, l, cfg)
+function [phase, info, objective] = estimate_ris_phase(y, Omega, l, cfg)
 % 输入第 l 条路径的配置因子、NR × G 权重及已知几何。
 % 返回 x、z 两个未折叠复合相位及按粗峰高低排列的多起点诊断。
 q = 2 * pi * cfg.spacing / cfg.wavelength;
 offset = cfg.bs_position - cfg.ris_positions(:, l);
 mu = q * offset([1 3]) / norm(offset);
 phase = nan(2, 1);
+% 第三输出仅供独立差分核验，返回 SQP 实际使用的目标函数。
+objective = [];
 info.mu = mu;
 info.coarse = nan(2, cfg.music_peaks);
 info.refined = info.coarse;
