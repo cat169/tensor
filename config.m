@@ -46,6 +46,14 @@ cfg.prune_start = 5;
 cfg.prune_threshold = 1000;         % 相对于最小共享精度的倍数
 cfg.prune_patience = 3;             % 连续超限轮数
 
+%% 逐列 MUSIC，时间搜索用 ns，输出用 s
+cfg.music_phase_step = 0.01;
+cfg.music_delay_step_ns = 1;
+cfg.music_phase_tol = 1e-8;
+cfg.music_delay_tol_ns = 1e-6;
+cfg.music_disk_step = 0.02;
+cfg.music_peaks = 3;
+
 %% 蒙特卡洛实验
 cfg.snr_db = 30;                    % 预处理后整体观测的目标信噪比
 cfg.num_trials = 100;

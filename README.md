@@ -1,6 +1,6 @@
 # 多 RIS 四阶贝叶斯张量分解
 
-当前正式入口完成下行信号生成、四阶 VBCP 分解和末轮路径判决。[逐路径 MUSIC 参数提取](docs/music-parameter-estimation.md) 已完成数学推导，尚未接入代码。旧实验、检验脚本与统计报告可在基准提交 [dc7945e](https://github.com/cat169/tensor/tree/dc7945e03f7a6e915ed0471952a97197c220549f) 查阅。
+当前正式入口完成下行信号生成、四阶 VBCP 分解、末轮路径判决和独立 MUSIC 参数提取。[逐路径 MUSIC 参数提取](docs/music-parameter-estimation.md) 的二维精化依赖 Optimization Toolbox 的 fmincon。旧实验、检验脚本与统计报告可在基准提交 [dc7945e](https://github.com/cat169/tensor/tree/dc7945e03f7a6e915ed0471952a97197c220549f) 查阅。
 
 在 MATLAB R2022a 中切换到 tensor 根目录，先运行单次实验。
 
@@ -8,6 +8,7 @@
 results_dir = main(1);
 sample = load(fullfile(results_dir, 'trial_001.mat'));
 sample.history.estimated_rank
+sample.params
 10 * log10(sample.nmse)
 ```
 
@@ -18,6 +19,7 @@ sample.history.estimated_rank
 | main.m、config.m | 实验入口和扁平配置 |
 | src/generate_signal.m | 几何、反射配置、双跳增益、导频和噪声 |
 | src/vbcp_proposed.m、src/detect_paths.m | 正式分解及末轮判决 |
+| src/estimate_parameters.m、src/estimate_ris_phase.m | UE 相位、级联时延与 RIS 二维复合空间相位 |
 | src/vbcp_known_B.m | 固定 B，更新 A、C、D 及精度，可选按 RIS 编号剪枝，当前默认关闭 |
 | src/vbcp.m | 原版对照，支持可选剪枝 |
 | src/complex_normal.m、src/khatri_rao.m | 信号与推断共用的复高斯采样、推断与重构共用的列积 |
@@ -26,3 +28,13 @@ sample.history.estimated_rank
 | docs/ | [正式分解](docs/proposed-vbcp.md) · [回归记录](docs/proposed-vbcp-verification.md) · [MUSIC 推导](docs/music-parameter-estimation.md) |
 
 每次运行保存配置及逐样本观测、真值、反射权重、最终因子、迭代记录和线性 NMSE。历史 MAT 文件仍使用旧版字段，请用旧分支读取。新代码无需加载任何历史结果。
+
+### MUSIC 验证
+
+在项目根目录执行下列命令。最后一条需要本地无硬剪枝历史批次的 settings.mat 和 125 份 trial 文件。输出指标及限制见[推导第 8 节](docs/music-parameter-estimation.md)。
+
+~~~matlab
+addpath('experiments')
+verify_music
+out = run_music_comparison();
+~~~

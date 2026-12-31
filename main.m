@@ -43,6 +43,11 @@ for trial = 1:cfg.num_trials
     active_ids = history.active_ids;
     estimated_rank = history.estimated_rank;
 
+    % 参数提取独立计时，保持 core_seconds 的分解计时口径。
+    music_timer = tic;
+    [params, music_info] = estimate_parameters(M_A, M_C, M_D, Omega, active_ids, fit);
+    music_seconds = toc(music_timer);
+
     % 末轮仅用检出路径恢复物理信道。无检出时重构为零。
     channel_estimate = zeros(cfg.NU, cfg.NB * cfg.G * cfg.K);
     if ~isempty(active_ids)
@@ -54,7 +59,8 @@ for trial = 1:cfg.num_trials
 
     filename = sprintf('trial_%03d.mat', trial);
     save(fullfile(results_dir, filename), 'seed', 'Y', 'Omega', 'truth', ...
-        'M_A', 'B', 'M_C', 'M_D', 'history', 'ris_detected', 'active_ids', 'estimated_rank', 'nmse');
+        'M_A', 'B', 'M_C', 'M_D', 'history', 'ris_detected', 'active_ids', 'estimated_rank', 'nmse', ...
+        'params', 'music_info', 'music_seconds');
 
     fprintf('试验 %d/%d，最终秩 %d，NMSE %.3f dB\n', ...
         trial, cfg.num_trials, estimated_rank, 10 * log10(nmse));
