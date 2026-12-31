@@ -1,15 +1,51 @@
-﻿function c = config()
-% 固定场景，坐标按列存放，单位为米。
-c.NB=5; c.NU=5; c.Nx=5; c.Nz=5; c.NR=c.Nx*c.Nz;
-c.L=5; c.Rmax=6; c.rank=5; c.active=[0 1 1 1 1 1];
-c.wave=0.0107; c.spacing=c.wave/2; c.speed=3e8;
-c.bandwidth=40e6; c.K=30; c.df=c.bandwidth/c.K;
-c.G=8; c.T=5; c.beta=10^(-15/10); c.alpha=2.5;
-c.B=[50;-2;10]; c.U=[-50;-6;1.5];
-c.R=[-23 23 33 49 -40;5 13 19 19 10;5 6 4 7 5];
-c.snr=30; c.seed=20261230; c.trials=100;
-a.n=[c.NU c.NB c.G c.K]; a.rounds=50;
-a.c0=1e-6; a.d0=1e-6; a.initialD=1e-6; a.initialF=1e-6;
-a.start=5; a.threshold=1000; a.duration=3;
-c.alg=a;
+function cfg = config()
+% 集中设置系统、场景与推断参数。坐标单位为米，每列表示一个位置。
+
+%% 阵列和 OFDM
+cfg.NB = 8;                         % 基站 ULA，沿 y 轴
+cfg.NU = 8;                         % 用户 ULA，沿 y 轴
+cfg.Nx = 5;                         % RIS 平行于 xOz 平面
+cfg.Nz = 5;
+cfg.NR = cfg.Nx * cfg.Nz;
+cfg.G = 8;                          % 反射配置数
+cfg.K = 30;                         % 子载波数
+cfg.T = cfg.NB;                     % 正交导频长度
+
+cfg.bandwidth = 40e6;               % Hz
+cfg.delta_f = cfg.bandwidth / cfg.K;
+cfg.wavelength = 10.7e-3;
+cfg.spacing = cfg.wavelength / 2;
+cfg.c = 3e8;                        % 光速，m/s
+
+%% 几何与路径损耗
+cfg.bs_position = [50; -2; 10];
+cfg.ue_position = [-50; -6; 1.5];
+cfg.ris_positions = [
+    -23,  23,  33,  49, -40
+      5,  13,  19,  19,  10
+      5,   6,   4,   7,   5
+];
+
+cfg.L = size(cfg.ris_positions, 2);
+cfg.path_status = [0 1 1 1 1 1];   % LoS 在首位，其余按 RIS 编号排列
+cfg.beta_0 = 10^(-15 / 10);         % 参考距离 1 m 处的功率增益
+cfg.pathloss_exp = 2.5;
+
+%% 变分推断
+cfg.initial_rank = 6;               % 候选列数，独立于路径存在状态
+cfg.max_iter = 2000;
+cfg.prior_shape = 1e-6;             % 共享精度 Gamma 先验的形状与速率
+cfg.prior_rate = 1e-6;
+cfg.initial_shared_rate = 1e-6;     % 两个后验速率的初值
+cfg.initial_noise_rate = 1e-6;
+
+cfg.prune_enable = true;
+cfg.prune_start = 5;
+cfg.prune_threshold = 1000;         % 相对于最小共享精度的倍数
+cfg.prune_patience = 3;             % 连续超限轮数
+
+%% 蒙特卡洛实验
+cfg.snr_db = 30;                    % 预处理后整体观测的目标信噪比
+cfg.num_trials = 100;
+cfg.random_seed = 20261230;
 end
