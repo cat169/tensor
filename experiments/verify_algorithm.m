@@ -7,7 +7,8 @@ restore_path = onCleanup(@() path(old_path));
 restore_rng = onCleanup(@() rng(old_rng));
 addpath(root, fullfile(root, 'src'));
 [cfg, sim] = config();
-for mask = [1 1 1 1 1; 1 0 0 0 1; 0 0 1 0 0].'
+sim.snr_db = 30;
+for mask = [1 1 1 1 1; 1 0 1 0 1; 1 0 0 0 1; 0 0 1 0 0].'
     sim.path_status = mask.';
     rng(sim.random_seed, 'twister');
     [Y, Omega, truth] = generate_signal(cfg, sim);
@@ -20,15 +21,12 @@ for mask = [1 1 1 1 1; 1 0 0 0 1; 0 0 1 0 0].'
     p = sim.ue_position;
     [peb, ~, H] = position_peb(J, ids, p, cfg);
     assert(isfinite(peb) && peb > 0)
-    assert(norm(position_geometry(truth, cfg) - p) < 1e-8)
     for axis = eye(3)
         step = 1e-4 * axis;
         diff = model(p + step, ids, cfg) - model(p - step, ids, cfg);
         assert(norm(diff / 2e-4 - H * axis) < 1e-7)
     end
-    start = p + [0.1; -0.1; 0.2];
-    assert(norm(position_nls(truth, start, cfg) - p) < 1e-5)
-    assert(norm(position_wnls(truth, start, J, cfg) - p) < 1e-5)
+    assert(norm(position_wnls(truth, Omega, cfg) - p) < 1e-5)
 
     %% 同一观测下验证推断输出，不借用真实掩码
     [A, C, D, active, estimate, variance] = vbcp(Y, cfg);
@@ -42,6 +40,39 @@ for mask = [1 1 1 1 1; 1 0 0 0 1; 0 0 1 0 0].'
     assert(norm(design' * residual) < 1e-9 * norm(design, 'fro') * norm(Y(:)))
     disp(est.active_ids)
 end
+%% 混合样本核验，错误状态下的位置仍参与 RMSE
+sim.path_status = [1 0 1 0 1];
+t.correct = true;
+t.missed = 0;
+t.false_alarm = 0;
+t.nmse = 0.01;
+t.invalid_paths = 0;
+t.matched = logical(sim.path_status);
+t.channel_error = ones(4, 5);
+t.channel_error(1, :) = 1e-9;
+t.channel_crb = t.channel_error.^2;
+t.error_m = 3;
+t.peb_m = 2;
+t.exitflag = 1;
+t.generate_ms = 1;
+t.vbcp_ms = 1;
+t.music_ls_ms = 1;
+t.wnls_ms = 1;
+t.bounds_ms = 1;
+bad = t;
+bad.correct = false;
+bad.error_m = 4;
+bad.false_alarm = 1;
+bad.missed = 1;
+bad.matched(1) = false;
+row = evaluate_performance([t; bad], 2, sim);
+assert(row.correct_rate == 0.5 && row.false_alarm_rate == 0.25)
+assert(row.miss_rate == 1 / 6 && row.matched_paths == 5)
+assert(row.rmse_m == sqrt(12.5) && row.correct_rmse_m == 3)
+assert(abs(row.delay_ns - 1) < 1e-12)
+sim.path_status = ones(1, 5);
+row = evaluate_performance(t, 1, sim);
+assert(isnan(row.false_alarm_rate))
 disp('正式算法自检通过')
 end
 

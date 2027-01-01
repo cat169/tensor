@@ -2,7 +2,7 @@
 
 同步下行，无直达路径。基站和 RIS 坐标、阵列朝向、导频及反射配置已知。估计只读取去掉 ue_position、path_status、snr_db 的 cfg。理论评价使用真实有效集合。所有距离以米计，相位以弧度计。
 
-## 1. 观测与公共初值
+## 1. 观测与几何初值
 
 沿用 estimate_parameters 的全长行向量。按 params.active_ids 取列，保留原始 RIS 编号。令 $a=2\pi\,\mathrm{spacing}/\mathrm{wavelength}$，第 $l$ 个 RIS 的坐标为 $\mathbf p_l$，基站为 $\mathbf p_B$。记
 
@@ -29,20 +29,13 @@ $$
 \hat{\mathbf p}_l=\mathbf p_l+\hat r_l\mathbf t_l/\|\mathbf t_l\|.
 $$
 
-position_geometry 返回各列及算术平均 $\mathbf p^{(0)}$。这个平均值同时作为两种迭代方法的初值。误选周期分支可能使初值偏离真值。
+由各列取算术平均得到 FIM-WNLS 初值 $\mathbf p^{(0)}$。误选周期分支可能使初值偏离真值。
 
-## 2. 两种非线性最小二乘
+## 2. FIM 加权非线性最小二乘
 
-用观测减模型构造每径四维残差 $\mathbf e_l$。距离直接相减，三个相位差取 $\arg\exp(j\Delta\varphi)$。按路径堆叠为 $\mathbf e$。两个求解器均从同一点调用 lsqnonlin，无需相互调用。
+用观测减模型构造每径四维残差 $\mathbf e_l$。距离直接相减，三个相位差取 $\arg\exp(j\Delta\varphi)$。按路径堆叠为 $\mathbf e$。采用 lsqnonlin 求解。
 
-**普通 NLS** 使用固定单位换算。方向余弦误差乘第二跳估计距离，近似对应横向位移。以米为单位等权求和，未采用噪声统计权重。
-
-$$
-\hat{\mathbf p}_{N}=\arg\min_{\mathbf p}\sum_l
-\|\operatorname{diag}(1,\hat r_l/a,\hat r_l/a,\hat r_l/a)\mathbf e_l\|^2 .
-$$
-
-**FIM 加权 NLS** 直接使用原始米与弧度残差，不能再乘上述换算矩阵。按[信道 CRB 推导](04-channel-crb.md)的式（6）构造检出路径响应矩阵。由物理观测联合求解
+按[信道 CRB 推导](04-channel-crb.md)的式（6）构造检出路径响应矩阵。由物理观测联合求解
 
 $$
 \hat{\boldsymbol\rho}=\arg\min_{\boldsymbol\rho}
@@ -92,12 +85,10 @@ $$
 ## 4. 正式接口
 
 ~~~matlab
-initial = position_geometry(est, cfg);
-p_nls = position_nls(est, initial, cfg);
-J_est = channel_fim(est, Omega, cfg);
-p_wnls = position_wnls(est, initial, J_est, cfg);
+
+[p, exitflag] = position_wnls(est, Omega, cfg);
 J_true = channel_fim(truth, Omega, cfg);
 [peb, C, H] = position_peb(J_true, truth.active_ids, sim.ue_position, cfg);
 ~~~
 
-每个场景与信噪比分组，定位误差和 PEB 均按平方平均后开方。无解时保留 NaN，同时记录无效数。非正退出标志保留返回点与标志。
+每个场景与信噪比分组，定位误差和 PEB 均按平方平均后开方。无解时保留 NaN，单列失败率，仅有限位置参与 RMSE，PEB 覆盖全组。非正退出标志保留返回点与标志。

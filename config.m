@@ -47,8 +47,8 @@ cfg.music_peaks = 3;
 
 %% 仿真专用，path_status 每行一种场景，snr_db 每列一个信噪比
 sim.ue_position = [-50; -6; 1.5];
-sim.path_status = ones(1, cfg.L);
-sim.snr_db = 30;
-sim.num_trials = 100;
+sim.path_status = [1 1 1 1 1; 1 0 1 0 1];
+sim.snr_db = -15:5:20;
+sim.num_trials = 500;
 sim.random_seed = 20261230;
 end

@@ -1,5 +1,5 @@
 function out = main(cfg, sim)
-% 输入 config 返回的系统和仿真配置，输出独立批次目录。
+% 每个场景和 SNR 对应一个 MAT，返回本次实验的独立目录。
 root = fileparts(mfilename('fullpath'));
 old_path = path;
 old_rng = rng;
@@ -9,83 +9,92 @@ addpath(fullfile(root, 'src'));
 out = fullfile(root, 'results', char(datetime('now', 'Format', 'yyyyMMdd_HHmmss_SSS')));
 assert(~isfolder(out))
 mkdir(out);
-save(fullfile(out, 'config.mat'), 'cfg', 'sim');
 
-%% 场景间复用相同种子，便于配对比较
+%% 记录源码，便于按种子重放而无需保存观测张量
+source = fullfile(out, 'source');
+mkdir(source);
+copyfile(fullfile(root, 'src'), fullfile(source, 'src'));
+copyfile(fullfile(root, 'config.m'), source);
+copyfile(fullfile(root, 'main.m'), source);
+version_id = version;
 rows = cell(size(sim.path_status, 1), numel(sim.snr_db));
 for scene = 1:size(sim.path_status, 1)
-    run = sim;
-    run.path_status = sim.path_status(scene, :);
+    condition = sim;
+    condition.path_status = sim.path_status(scene, :);
     for k = 1:numel(sim.snr_db)
-        run.snr_db = sim.snr_db(k);
-        trials = cell(sim.num_trials, 1);
-        for trial = 1:sim.num_trials
+        condition.snr_db = sim.snr_db(k);
+        results = cell(sim.num_trials, 1);
+        batch_timer = tic;
+        parfor trial = 1:sim.num_trials
+            % 跨条件配对，同一条件内每次试验独立生成随机 RIS 相位。
             seed = sim.random_seed + trial - 1;
-            rng(seed, 'twister');
-
-            %% 信号生成、固定 B 分解及参数提取
-            [Y, Omega, truth] = generate_signal(cfg, run);
-            [M_A, M_C, M_D, active, H_est, noise_var] = vbcp(Y, cfg);
-            est = estimate_parameters(Y, M_A, M_C, M_D, active, Omega, noise_var, cfg);
-
-            %% 仅使用估计值定位，无有效解的试验仍保留
-            positions = nan(3, 3);
-            flags = nan(1, 2);
-            if any(active) && all(est.valid(active))
-                initial = position_geometry(est, cfg);
-                positions(:, 1) = initial;
-                [positions(:, 2), flags(1)] = position_nls(est, initial, cfg);
-                J_est = channel_fim(est, Omega, cfg);
-                [positions(:, 3), flags(2)] = position_wnls(est, initial, J_est, cfg);
-            end
-
-            %% 真值仅用于下界与离线评价
-            J_true = channel_fim(truth, Omega, cfg);
-            [peb, C_position] = position_peb(J_true, truth.active_ids, run.ue_position, cfg);
-            C_channel = J_true \ eye(size(J_true));
-            crb = reshape(diag(C_channel), 4, []);
-            crb(1, :) = crb(1, :) / cfg.c^2;
-            snr_db = run.snr_db;
-            r = table(scene, snr_db, trial, seed, peb);
-            r.nmse = norm(H_est(:) - truth.channel(:))^2 / norm(truth.channel(:))^2;
-            r.missed = nnz(truth.active & ~active);
-            r.false_alarm = nnz(active & ~truth.active);
-            r.error_m = vecnorm(positions - run.ue_position);
-            r.exitflag = flags;
-            trials{trial} = r;
-            name = sprintf('scene_%02d_snr_%02d_trial_%04d.mat', scene, k, trial);
-            save(fullfile(out, name), 'r', 'truth', 'est', 'Omega', 'Y', ...
-                'M_A', 'M_C', 'M_D', 'positions', 'crb', 'C_position');
+            results{trial} = run_trial(cfg, condition, seed);
         end
-        rows{scene, k} = vertcat(trials{:});
+        elapsed_s = toc(batch_timer);
+        trials = vertcat(results{:});
+        summary = evaluate_performance(trials, scene, condition);
+        summary.elapsed_s = elapsed_s;
+        rows{scene, k} = summary;
+        name = sprintf('scene_%02d_snr_%+03ddB.mat', scene, condition.snr_db);
+        save(fullfile(out, name), 'cfg', 'condition', 'version_id', 'trials', 'summary');
+        disp(summary)
     end
 end
-
-%% 三列顺序为几何、普通 NLS、FIM 加权 NLS
-samples = vertcat(rows{:});
-writetable(samples, fullfile(out, 'samples.csv'));
-[group, summary] = findgroups(samples(:, {'scene','snr_db'}));
-summary.rmse_m = splitapply(@(x) sqrt(mean(x.^2, 1)), samples.error_m, group);
-summary.peb_m = splitapply(@(x) sqrt(mean(x.^2)), samples.peb, group);
-summary.nmse_db = splitapply(@(x) 10 * log10(mean(x)), samples.nmse, group);
-summary.missed = splitapply(@sum, samples.missed, group);
-summary.false_alarm = splitapply(@sum, samples.false_alarm, group);
-summary.invalid = splitapply(@(x) sum(~isfinite(x), 1), samples.error_m, group);
+summary = vertcat(rows{:});
 writetable(summary, fullfile(out, 'summary.csv'));
-disp(summary)
-
-fig = figure('Visible', 'off');
-tiledlayout('flow');
-for scene = 1:size(sim.path_status, 1)
-    batch = summary(summary.scene == scene, :);
-    nexttile
-    semilogy(batch.snr_db, [batch.rmse_m batch.peb_m], '-o')
-    grid on
-    xlabel('SNR (dB)')
-    ylabel('RMSE / PEB (m)')
-    title(sprintf('Scene %d', scene))
-    legend('Geometry', 'NLS', 'FIM-WNLS', 'PEB', 'Location', 'best')
+plot_results(out);
 end
-exportgraphics(fig, fullfile(out, 'comparison.png'), 'Resolution', 300)
-close(fig)
+
+function record = run_trial(cfg, condition, seed)
+% 单次观测只在工作进程中保留，回传参数、误差和计时。
+rng(seed, 'twister');
+timer = tic;
+[Y, Omega, truth] = generate_signal(cfg, condition);
+record.generate_ms = 1000 * toc(timer);
+
+%% 从观测估计路径及参数，实际定位不访问真值
+timer = tic;
+[A, C, D, active, H_est, noise_var] = vbcp(Y, cfg);
+record.vbcp_ms = 1000 * toc(timer);
+timer = tic;
+est = estimate_parameters(Y, A, C, D, active, Omega, noise_var, cfg);
+record.music_ls_ms = 1000 * toc(timer);
+record.position = nan(3, 1);
+record.exitflag = NaN;
+record.wnls_ms = NaN;
+if any(active) && all(est.valid(active))
+    timer = tic;
+    [record.position, record.exitflag] = position_wnls(est, Omega, cfg);
+    record.wnls_ms = 1000 * toc(timer);
+end
+
+%% 理论界和离线误差
+timer = tic;
+J = channel_fim(truth, Omega, cfg);
+ids = truth.active_ids;
+[record.peb_m, record.position_crb] = position_peb(J, ids, condition.ue_position, cfg);
+record.channel_crb = nan(4, cfg.L);
+if rank(J) == size(J, 1)
+    covariance = J \ eye(size(J));
+    record.channel_crb(:, ids) = reshape(diag(covariance), 4, []);
+    record.channel_crb(1, ids) = record.channel_crb(1, ids) / cfg.c^2;
+end
+record.bounds_ms = 1000 * toc(timer);
+record.seed = seed;
+record.nmse = norm(H_est(:) - truth.channel(:))^2 / norm(truth.channel(:))^2;
+record.truth = rmfield(truth, 'channel');
+record.est = est;
+record.true_position = condition.ue_position;
+record.error_m = norm(record.position - condition.ue_position);
+record.missed = nnz(truth.active & ~active);
+record.false_alarm = nnz(~truth.active & active);
+record.correct = isequal(active, truth.active);
+
+%% 行顺序为时延(s)、UE、RIS x、RIS z(rad)
+phase_error = [est.phi_u - truth.phi_u; est.phi_x - truth.phi_x; est.phi_z - truth.phi_z];
+record.channel_error = [est.tau - truth.tau; angle(exp(1i * phase_error))];
+scale = 2 * pi * cfg.spacing / cfg.wavelength;
+record.direction_error = phase_error(2:3, :) / scale;
+record.matched = truth.active & active & est.valid;
+record.invalid_paths = nnz(active & ~est.valid);
 end
