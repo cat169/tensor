@@ -1,4 +1,4 @@
-function cfg = config()
+function [cfg, sim] = config()
 % 集中设置系统、场景与推断参数。坐标单位为米，每列表示一个位置。
 
 %% 阵列和 OFDM
@@ -19,7 +19,6 @@ cfg.c = 3e8;                        % 光速，m/s
 
 %% 几何与路径损耗
 cfg.bs_position = [50; -2; 10];
-cfg.ue_position = [-50; -6; 1.5];
 cfg.ris_positions = [
     -23,  23,  33,  49, -40
       5,  13,  19,  19,  10
@@ -27,24 +26,16 @@ cfg.ris_positions = [
 ];
 
 cfg.L = size(cfg.ris_positions, 2);
-cfg.path_status = [0 1 1 1 1 1];   % LoS 在首位，其余按 RIS 编号排列
 cfg.beta_0 = 10^(-15 / 10);         % 参考距离 1 m 处的功率增益
 cfg.pathloss_exp = 2.5;
 
 %% 变分推断
-cfg.initial_rank = 6;               % 候选列数，独立于路径存在状态
 cfg.max_iter = 100;
 cfg.energy_threshold = 1e-6;       % 末轮相对重构功率门限，暂定 -60 dB
 cfg.prior_shape = 1e-6;             % 共享精度 Gamma 先验的形状与速率
 cfg.prior_rate = 1e-6;
 cfg.initial_shared_rate = 1e-6;     % 两个后验速率的初值
 cfg.initial_noise_rate = 1e-6;
-
-%% 仅供历史算法使用，正式算法不读取剪枝设置
-cfg.prune_enable = false;
-cfg.prune_start = 5;
-cfg.prune_threshold = 1000;         % 相对于最小共享精度的倍数
-cfg.prune_patience = 3;             % 连续超限轮数
 
 %% 逐列 MUSIC，时间搜索用 ns，输出用 s
 cfg.music_phase_step = 0.01;
@@ -54,8 +45,10 @@ cfg.music_delay_tol_ns = 1e-6;
 cfg.music_disk_step = 0.02;
 cfg.music_peaks = 3;
 
-%% 蒙特卡洛实验
-cfg.snr_db = 30;                    % 预处理后整体观测的目标信噪比
-cfg.num_trials = 100;
-cfg.random_seed = 20261230;
+%% 仿真专用，path_status 每行一种场景，snr_db 每列一个信噪比
+sim.ue_position = [-50; -6; 1.5];
+sim.path_status = ones(1, cfg.L);
+sim.snr_db = 30;
+sim.num_trials = 100;
+sim.random_seed = 20261230;
 end

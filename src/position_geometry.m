@@ -13,3 +13,4 @@ distance = cfg.c * params.tau(ids) - first;
 points = ris + direction ./ vecnorm(direction) .* distance;
 p = mean(points, 2);
 end
+

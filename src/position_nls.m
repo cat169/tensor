@@ -1,4 +1,4 @@
-function [p, exitflag] = position_nls(params, cfg, initial)
+function [p, exitflag] = position_nls(params, initial, cfg)
 % 根据检出参数、公共初值求位置(m)，返回求解器退出标志。
 ids = params.active_ids;
 ris = cfg.ris_positions(:, ids);

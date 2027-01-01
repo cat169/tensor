@@ -1,4 +1,4 @@
-function [p, exitflag] = position_wnls(params, cfg, initial, J)
+function [p, exitflag] = position_wnls(params, initial, J, cfg)
 % 根据检出参数、公共初值及米制联合 FIM求位置(m)，返回求解器退出标志。
 ids = params.active_ids;
 ris = cfg.ris_positions(:, ids);

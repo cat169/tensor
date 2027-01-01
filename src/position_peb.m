@@ -20,3 +20,4 @@ end
 C = information \ eye(3);
 peb = sqrt(trace(C));
 end
+

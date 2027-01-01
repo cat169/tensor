@@ -8,3 +8,4 @@ for r = 1:num_cols
     product(:, r) = kron(left(:, r), kron(middle(:, r), right(:, r)));
 end
 end
+

@@ -1,20 +1,10 @@
-function [phase, info, objective] = estimate_ris_phase(y, Omega, l, cfg)
+function phase = estimate_ris_phase(y, Omega, l, cfg)
 % 输入第 l 条路径的配置因子、NR × G 权重及已知几何。
-% 返回 x、z 两个未折叠复合相位及按粗峰高低排列的多起点诊断。
+% 返回 x、z 两个未折叠复合相位。
 q = 2 * pi * cfg.spacing / cfg.wavelength;
 offset = cfg.bs_position - cfg.ris_positions(:, l);
 mu = q * offset([1 3]) / norm(offset);
 phase = nan(2, 1);
-% 第三输出仅供独立差分核验，返回 SQP 实际使用的目标函数。
-objective = [];
-info.mu = mu;
-info.coarse = nan(2, cfg.music_peaks);
-info.refined = info.coarse;
-info.coarse_score = nan(1, cfg.music_peaks);
-info.score = info.coarse_score;
-info.exitflag = info.score;
-info.winner = NaN;
-info.uv = phase;
 if norm(y) == 0
     return
 end
@@ -35,13 +25,12 @@ opts = optimoptions('fmincon', 'Algorithm', 'sqp', 'Display', 'off', ...
     'SpecifyObjectiveGradient', true, 'OptimalityTolerance', 1e-10, ...
     'StepTolerance', 1e-12, 'ConstraintTolerance', 1e-12);
 objective = @(u) projection_loss(u, W, slope, y);
+refined = zeros(size(points));
+score = zeros(size(scores));
 for k = 1:numel(scores)
     start = points(:, k);
-    [u, ~, flag] = fmincon(objective, start, [], [], [], [], ...
+    u = fmincon(objective, start, [], [], [], [], ...
         [-1; -1], [1; 1], @disk, opts);
-    info.exitflag(k) = flag;
-    info.coarse(:, k) = start;
-    info.coarse_score(k) = scores(k);
     if ~all(isfinite(u)) || norm(u) > 1 + 1e-8
         u = start;
     end
@@ -49,12 +38,11 @@ for k = 1:numel(scores)
     if objective(start) <= objective(u)
         u = start;
     end
-    info.refined(:, k) = u;
-    info.score(k) = 1 - objective(u);
+    refined(:, k) = u;
+    score(k) = 1 - objective(u);
 end
-[~, info.winner] = max(info.score(1:numel(scores)));
-info.uv = info.refined(:, info.winner);
-phase = mu + q * info.uv;
+[~, winner] = max(score(1:numel(scores)));
+phase = mu + q * refined(:, winner);
 end
 
 function [points, scores] = coarse_peaks(W, slope, y, step, limit)
